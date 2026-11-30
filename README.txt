@@ -1,5 +1,8 @@
 ﻿하루국대(하루 국가대표) — 시제품 (2026년도 한국체육산업개발(주) 공공데이터 활용 경진대회)
 
+[온라인으로 보기]
+https://suvinn.github.io/harugukdae/  (설치·로그인 없이 PC·휴대폰에서 바로 열립니다)
+
 [여는 법]
 1. 이 폴더의 index.html 을 더블클릭합니다. (Chrome · Edge · Safari, 설치·로그인·인터넷 불필요)
 2. 첫 화면의 "▶ 3분 시연 시작"을 누릅니다.
@@ -12,5 +15,10 @@
 - 오른쪽 위 "처음부터"를 누르면 시연 데이터가 초기화됩니다.
 
 [원천 소스]
-- tools/build_data.py 가 tools/raw/ 의 공공데이터 CSV 9종으로 data_gen.js 를 다시 만듭니다.
+- tools/build_data.py 가 tools/raw/ 의 공공데이터 CSV 8종으로 data_gen.js 를 다시 만듭니다.
+  (15098997 스포츠센터 이벤트 정보는 확장 후보로 함께 보관했고 변환에는 쓰지 않습니다.)
   실행: python3 tools/build_data.py
+
+[자세한 설명]
+- README.md : 화면, 사용한 데이터, 구조, 한계를 정리한 문서(GitHub 저장소 첫 화면과 같음)
+- 저장소: https://github.com/suvinn/harugukdae
