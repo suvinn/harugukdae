@@ -1,0 +1,11 @@
+{
+  "name": "하루국대",
+  "short_name": "하루국대",
+  "description": "공공 체육시설이 직접 운영하는 현장체험학습 꾸러미 — 공모전 시제품",
+  "start_url": "./index.html#today",
+  "display": "standalone",
+  "background_color": "#f5f3ed",
+  "theme_color": "#1d6b57",
+  "lang": "ko",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
