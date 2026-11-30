@@ -36,9 +36,8 @@
 <table>
   <tr>
     <td align="center" width="25%"><h3>74% → 31%</h3>서울 1일형 현장체험학습<br>실시·계획 비율<br><sub>2024 → 2026 · 서울시교육청 자료</sub></td>
-    <td align="center" width="25%"><h3>18~38%</h3>KSPO&CO 4개 센터<br>평일 9~15시 강좌 편성 비중<br><sub>운영 강좌 2,244개 · 1:1 강습을 빼도 같은 범위</sub></td>
+    <td align="center" width="25%"><h3>18~38%</h3>KSPO&CO 4개 센터<br>평일 9~15시 강좌 편성 비중<br><sub>운영 강좌 2,244개</sub></td>
     <td align="center" width="25%"><h3>8종</h3>실제로 반영한<br>KSPO&CO 공공데이터<br><sub>+ 운영 시 연동 6종 · 타 기관 데이터</sub></td>
-    <td align="center" width="25%"><h3>28회차 · 388만 원</h3>시연 시즌 평일 낮 체험반<br>· 기관 예상 수입<br><sub>◆ 가상 학교 수요 기준 참고값</sub></td>
   </tr>
 </table>
 
@@ -214,14 +213,6 @@ flowchart LR
 - 여러 학교가 같은 날 오면 정거장 시간을 학교끼리 나누는 배정은 아직 없습니다(기관 화면은 수요 합산까지).
 - 로그인, 실제 알림 발송, QR 생성, 기관 입력 저장은 없습니다. 입력은 브라우저에만 저장됩니다.
 - 교사·기관이 실제로 써 본 검증은 아직 하지 못했습니다. 2027년 상반기 시범학교 운영에서 확인할 계획입니다.
-
-<br>
-
-## 👤 만든 사람
-
-| | 이름 | GitHub | 맡은 일 |
-|:---:|:---:|:---:|---|
-| <img src="https://github.com/suvinn.png" width="64"> | **송수빈** | [@suvinn](https://github.com/suvinn) | 문제 조사 · 공공데이터 수집·가공 · 시제품 개발 · 기획서 |
 
 <br>
 
