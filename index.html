@@ -299,6 +299,9 @@ details summary{cursor:pointer;font-weight:700}
 .btn.line:hover{background:rgba(255,255,255,.08)}
 .twin{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;margin-top:16px}
 .twin .card{margin:0}
+.twin .ans{margin-top:10px;background:var(--green-2);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.55;color:var(--ink-2)}
+.twin .ans .k{display:block;font-size:12px;font-weight:800;color:var(--green-d);margin-bottom:2px}
+.twin .ans b{color:var(--green-d)}
 .twin .x{display:grid;place-items:center;font-size:26px;font-weight:800;color:var(--coral)}
 .stat-big{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat-big small{font-size:15px;font-weight:700;color:var(--muted);letter-spacing:0}
@@ -326,6 +329,25 @@ details summary{cursor:pointer;font-weight:700}
   .roles{grid-template-columns:1fr 1fr}
   .hero{padding:24px 20px}.hero h1{font-size:25px}
 }
+
+/* ── 기관: 개설 최소 인원 조정 ── */
+.minset{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;background:var(--green-2);border:1px solid var(--green-3);border-radius:12px;padding:10px 14px}
+.minset .mgrp{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.minset .stepper{display:inline-flex;align-items:center;gap:4px}
+.minset .stepper .btn{padding:4px 10px;font-size:16px;line-height:1}
+.minset input{width:54px;text-align:center;font-size:16px;font-weight:800;padding:5px 4px;border:1px solid var(--green-3);border-radius:8px;font-variant-numeric:tabular-nums}
+.minset .muted{flex-basis:100%}
+@media (min-width:1000px){.minset .muted{flex-basis:auto;flex:1;min-width:280px}}
+
+/* ── 짚어주기: 시연 단계마다 볼 곳 표시 ── */
+.tour-focus{outline:3px solid var(--coral);outline-offset:5px;border-radius:12px;animation:tfocus 1.4s ease-out 3}
+@keyframes tfocus{0%{box-shadow:0 0 0 0 rgba(217,87,58,.45)}100%{box-shadow:0 0 0 16px rgba(217,87,58,0)}}
+.tour-look{position:relative;scroll-margin-top:100px;align-self:flex-start;display:inline-block;max-width:100%;background:var(--coral);color:#fff;font-size:13px;font-weight:800;line-height:1.4;padding:6px 12px;border-radius:999px;margin:6px 0 14px;box-shadow:0 4px 14px rgba(217,87,58,.28)}
+.tour-look::after{content:"";position:absolute;left:18px;bottom:-6px;border:6px solid transparent;border-bottom:0;border-top-color:var(--coral)}
+.phone .tour-look{margin-top:auto;border-radius:12px} .tour-look + .s-btns{margin-top:0}
+body.touring [data-shot="gain"]{scroll-margin-top:84px}
+body.shot .tour-look{display:none} body.shot .tour-focus{outline:none;animation:none}
+@media (prefers-reduced-motion:reduce){.tour-focus{animation:none}}
 
 /* ── 3분 시연 안내 막대 ── */
 #tour-root{position:fixed;left:0;right:0;bottom:0;z-index:40;pointer-events:none}

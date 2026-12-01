@@ -30,7 +30,7 @@ const fresh = () => ({
   code: 'OLP-5S27',
   responses: [], offer: null, stations: null, blocks: 4,
   date: null, calMonth: '2027-05', pick: null,
-  joint: false, rainAlt: '', approved: {},
+  joint: false, rainAlt: '', approved: {}, minN: 10,
   log: [], pre: {}, dayTime: 10 * 60 + 5, dayClass: 1,
   sv: { stage: 'start', cls: 1, i: 0, a: {}, shoe: null },
   nx: { sid: null, like: null }, fb: null,
@@ -355,16 +355,18 @@ function dateCheck(ds) {
       f.push({ lv: open > D.today ? 'info' : 'ok', t: `${S(sid).short}: ${b.what} → ${open > D.today ? korFull(open) + '부터' : '지금 예약 가능'}`, src: S(sid).src || '', book: true });
     });
   });
-  if (offered().some(id => S(id).stage === 2)) f.push({ lv: 'info', t: `1회 체험반 개설 판정: ${korFull(addDays(ds, -30))} (D-30, 학운위 심의·계약 전)`, src: '운영 규칙(Sporting Schools·Outschool 방식)', book: true });
+  if (offered().some(id => S(id).stage === 2)) f.push({ lv: 'info', t: `1회 체험반 개설 판정: ${korFull(addDays(ds, -30))} (D-30, 학운위 심의·계약 전)`, src: '기관 운영 규칙(판정일·최소 인원은 기관이 정함)', book: true });
   const status = f.some(x => x.lv === 'block') ? 'no' : f.some(x => x.lv === 'warn') ? 'check' : 'ok';
   const top = f.find(x => x.lv === 'block') || f.find(x => x.lv === 'warn');
   return { status, dow, flags: f, short: top ? top.short || '확인' : (OPDAYS.includes(dow) ? '운영일' : '가능') };
 }
 
 /* ───────────── 엔진 ⑥: 여러 학교 수요 합치기(합반) ───────────── */
-const MIN = 10;
-// 최소 인원: 10명(Sporting Schools 기준). 회당 정원이 10명보다 작은 종목은 정원의 75%
-const minOf = sid => Math.min(MIN, Math.ceil(S(sid).unitCap * 0.75));
+// 개설 최소 인원은 기관이 정한다(시연값 10명, 기관 화면에서 조정). 회당 정원이 그보다 작은 종목은 정원의 75%
+// 참고: 호주 Sporting Schools는 지원 회기당 최소 10명
+const MIN_DEFAULT = 10;
+const minN = () => Math.max(2, Math.min(40, Math.round(Number(st.minN)) || MIN_DEFAULT));
+const minOf = sid => Math.min(minN(), Math.ceil(S(sid).unitCap * 0.75));
 function poolRows() {
   const rows = {};
   const add = (date, sid, school, n, alone) => {
@@ -416,16 +418,16 @@ function viewHome() {
     <div class="cta"><button class="btn big light" data-act="tour-start">▶ 3분 시연 시작</button><button class="btn big line" data-act="view" data-v="agency">기관 화면 바로 보기</button></div>
   </section>
   <div class="twin" data-shot="twin">
-    <div class="card"><div class="small muted"><b>학교</b> — 갈 곳·맡길 곳이 없다</div><div class="stat-big">74% → 31%</div><div class="small">서울 1일형 현장체험학습 실시·계획 비율(2024 → 2026). 교사가 꺼리는 이유 1·2위는 <b>법적 책임(49.8%)</b>과 <b>학부모 민원(37.0%)</b>입니다.</div><div class="src">서울신문(2026-11) · 초등교사노조 21,918명 조사(2026-05)</div></div>
+    <div class="card"><div class="small muted"><b>학교</b> — 갈 곳·맡길 곳이 없다</div><div class="stat-big">74% → 31%</div><div class="small">서울 1일형 현장체험학습 실시·계획 비율(2024 → 2026). 교사가 꺼리는 이유 1·2위는 <b>법적 책임(49.8%)</b>과 <b>학부모 민원(37.0%)</b>입니다.</div><div class="ans"><span class="k">하루국대가 덜어 주는 방법</span><div><b>법적 책임</b> → 체험 구간 운영·안전관리는 기관 지도자가 맡고, 인원 점검은 시각과 함께 기록합니다.</div><div><b>학부모 민원</b> → 일정·지도자·준비물을 한 페이지로 미리 알립니다.</div></div><div class="src">서울신문(2026-11) · 초등교사노조 21,918명 조사(2026-05)</div></div>
     <div class="x">×</div>
-    <div class="card"><div class="small muted"><b>기관</b> — 학교 시간대가 비어 있다</div><div class="stat-big">${Math.min(...pc)}~${Math.max(...pc)}%</div><div class="small">KSPO&amp;CO 4개 센터 강좌 ${fmt(sum(C, c => c.courses))}개 중 <b>평일 9~15시</b>에 편성된 비중. 학교가 움직이는 시간에 시설 여유가 있습니다.</div><div class="src">강좌정보 4종(15101610·15110953·15114776·15118652) 2026-11 · 실데이터</div></div>
+    <div class="card"><div class="small muted"><b>기관</b> — 학교 시간대가 비어 있다</div><div class="stat-big">${Math.min(...pc)}~${Math.max(...pc)}%</div><div class="small">KSPO&amp;CO 4개 센터 강좌 ${fmt(sum(C, c => c.courses))}개 중 <b>평일 9~15시</b>에 편성된 비중. 학교가 움직이는 시간에 시설 여유가 있습니다.</div><div class="ans"><span class="k">하루국대가 채우는 방법</span><div>학생 수요가 확인된 종목만 이 시간대에 체험반으로 엽니다.</div></div><div class="src">강좌정보 4종(15101610·15110953·15114776·15118652) 2026-11 · 실데이터</div></div>
   </div>
   <div class="callout policy" style="margin-top:14px"><b>정책도 같은 방향:</b> 교육부는 업체가 운영·안전관리까지 맡는 ‘현장체험학습 꾸러미 상품’을 확대하고(2026-05), 국회 교육위는 교원 면책 강화와 ‘학교 밖 교육활동 지원센터’ 근거를 의결했습니다(2026-11-27). 하루국대는 <b>공공기관이 직접 공급하는 꾸러미</b>입니다.<div class="src">교육부 현장체험학습 지원 방안(2026-05-28) · 한국교육신문(2026-11-27)</div></div>
   <h2 style="margin-top:26px">핵심은 한 가지 흐름입니다</h2>
   <div class="loop" data-shot="loop">
     <div class="loopc"><span class="no">① 고르기 · 교사</span><span class="tt2">운영일 중 날짜 고르기</span><span class="who">기관이 학기 전에 운영일 공개</span><ul><li>휴관·공휴일·행사와 겹치는 날만 이유를 보여 줌</li><li>박물관·체육시설·공원 하루 꾸러미와 예약 기한</li></ul><div class="go"><button class="btn sm" data-act="go-step" data-s="2">날짜 화면</button></div></div>
     <div class="arr">→</div>
-    <div class="loopc core"><span class="no">② 모으기·열기 · 학생 → 기관 — 핵심</span><span class="tt2">수요가 모이면 반이 열린다</span><span class="who">30초 무기명 설문 · 체험일 30일 전 판정</span><ul><li>학생이 종목 카드 8장에 ‘해 보고 싶어요 / 글쎄 / 무서워요’</li><li>기준 인원(10명)을 넘는 종목만 평일 낮 ‘1회 체험반’ 개설 — 기관은 취소 손실 없음</li><li>체험 구간의 운영·안전관리는 기관 지도자</li></ul><div class="go"><button class="btn sm" data-act="view" data-v="student">학생 화면</button><button class="btn sm" data-act="view" data-v="agency">기관 화면</button></div></div>
+    <div class="loopc core"><span class="no">② 모으기·열기 · 학생 → 기관 — 핵심</span><span class="tt2">수요가 모이면 반이 열린다</span><span class="who">30초 무기명 설문 · 체험일 30일 전 판정</span><ul><li>학생이 종목 카드 8장에 ‘해 보고 싶어요 / 글쎄 / 무서워요’</li><li>기관이 정한 최소 인원(시연값 10명)을 넘는 종목만 평일 낮 ‘1회 체험반’ 개설 — 기관은 취소 손실 없음</li><li>체험 구간의 운영·안전관리는 기관 지도자</li></ul><div class="go"><button class="btn sm" data-act="view" data-v="student">학생 화면</button><button class="btn sm" data-act="view" data-v="agency">기관 화면</button></div></div>
     <div class="arr">→</div>
     <div class="loopc"><span class="no">③ 준비하기 · 교사</span><span class="tt2">우리 반 하루·서류</span><span class="who">교사는 인솔에 집중</span><ul><li>우리 반 하루 일정·1인 비용</li><li>안전관리 역할표, 학운위·동의·정산 서류 초안</li></ul><div class="go"><button class="btn sm" data-act="go-step" data-s="5">교사 화면</button></div></div>
   </div></div>
@@ -446,13 +448,44 @@ const TOUR = [
   { v: 'teacher', s: 2, title: '운영일 중 날짜 고르기', when: '2월(연간계획) · 교사', see: '기관이 공개한 체험반 운영일(화·목)이 초록으로 보여요. 문제없는 날은 한 줄로 끝나고, 휴관·공휴일·행사와 겹치는 날만 이유를 보여 줍니다. 해야 할 예약은 기한과 함께, 근거는 접어 두었어요.' },
   { v: 'student', title: '학생 30초 설문', when: 'D-60 · 학생', see: '이름·로그인 없이 종목 카드에 ‘해 보고 싶어요 / 글쎄 / 무서워요’만 고릅니다. 카드 문장과 영상은 KSPO&CO 강좌 설명·온라인 강습 동영상 데이터예요. 버튼을 몇 번 눌러 보세요.' },
   { v: 'teacher', s: 4, title: '반 아이들이 고른 종목', when: 'D-55 · 교사', see: '응답이 모이면 종목 순위가 나옵니다. 아래 카드에는 그 종목의 실제 운영 강좌 수·평일 낮 편성·1회 환산가가 붙어요(기관 강좌정보 4종).' },
-  { v: 'agency', ag: 'pool', core: true, title: '수요가 모이면 반이 열린다', when: 'D-30 · 기관', see: '이 서비스의 핵심입니다. 학생 수요가 기준 인원을 넘는 종목만 평일 낮 체험반으로 열어 기관은 취소 손실이 없어요. 성립 12건 중 11건은 학교 한 곳 수요만으로 열리고, 같은 운영일에 온 학교끼리는 반을 섞지 않고 회차를 나눠 씁니다.' },
+  { v: 'agency', ag: 'pool', core: true, title: '수요가 모이면 반이 열린다', when: 'D-30 · 기관', see: '이 서비스의 핵심입니다. 학생 수요가 기관이 정한 최소 인원(시연값 10명)을 넘는 종목만 평일 낮 체험반으로 열어 기관은 취소 손실이 없어요. 성립 12건 중 11건은 학교 한 곳 수요만으로 열리고, 같은 운영일에 온 학교끼리는 반을 섞지 않고 회차를 나눠 씁니다.' },
   { v: 'teacher', s: 5, sub: 'tt', title: '우리 반 하루', when: 'D-29 · 교사', see: '정원이 다른 체험(박물관 팀당 30명, 승마 8명…)을 모둠이 겹치지 않게 도는 일정이 자동으로 나와요. 교사는 우리 반 일정만 보면 되고, 학년 전체 순환표는 펼쳐서 봅니다. 위 띠에서 원한 종목 배정률·1인 비용을 확인하세요.' },
   { v: 'teacher', s: 5, sub: 'resp', title: '안전관리 역할표', when: 'D-29 · 교사', see: '체험 구간의 프로그램 운영과 안전관리는 기관 지도자가 맡는 꾸러미예요. 이동·식사·대기는 인솔교사와 보조인력 — 구간마다 누가 무엇을 챙기고 무엇을 기록하는지 학운위 심의용 계획서에 그대로 붙습니다.' },
   { v: 'teacher', s: 6, title: '학교 절차는 그대로, 서류는 자동', when: '연간계획 ~ D+10 · 교사', see: '연간계획·학운위 심의·계약·사전답사·참가 동의·보험·안전교육·정산까지 지금 학교가 하는 절차를 체험일에 맞춰 거꾸로 계산하고, 단계마다 필요한 서류 초안을 붙입니다. 새로 생기는 단계는 D-30 개설 판정 하나뿐이에요.' },
   { v: 'today', title: '당일 인원 점검 기록', when: 'D-day · 인솔교사', see: '시각 막대를 움직여 보세요. 반별 지금 위치·다음 이동이 나오고, 인원 점검 버튼을 누르면 시각과 함께 기록돼 안전조치 이행 기록이 됩니다.' },
   { v: 'next', title: '체험 후 → 공공 강좌로', when: 'D+1 · 학생·가정', see: '해 본 종목을 가까운 KSPO&CO 강좌·방학특강·스포츠강좌이용권·영상으로 잇습니다. 학생에겐 다음 단계, 기관에겐 미래 회원이 생깁니다.' }
 ];
+/* 짚어주기: 시연 단계마다 '어디를 보면 되는지' 한 곳만 표시 — [대상, 설명, (선택) 스크롤 기준] */
+const TOUR_FOCUS = [
+  ['[data-shot="calendar"] .cal', '초록 칸 = 기관이 공개한 운영일. 하나 누르면 확인할 점이 나와요'],
+  ['.phone .s-btns', '세 버튼 중 하나만 누르면 끝(이름·로그인 없음)'],
+  ['[data-shot="survey"] .bars', '우리 반이 가장 해 보고 싶은 종목 순위'],
+  ['[data-shot="pool"] .tbl-wrap', '‘상태’ 열: 최소 인원을 넘으면 성립 → 개설 확정', '[data-shot="gain"]'],
+  ['[data-shot="timetable"] .tbl-wrap', '모둠이 겹치지 않게 도는 우리 반 하루'],
+  ['[data-shot="resp"] .tbl-wrap', '구간마다 누가 맡는지: 체험은 기관 지도자, 이동·식사는 교사'],
+  ['[data-shot="proc"] .tbl-wrap', '가운데 열은 지금 학교 절차 그대로, 오른쪽 열은 서비스가 대신 하는 일'],
+  ['.today .act', '버튼을 누르면 시각과 인원이 함께 기록돼요'],
+  ['.phone .s-btns', '해 본 종목을 누르면 가까운 공공 강좌로 이어져요'],
+];
+let focusShown = null;
+function tourFocus() {
+  if (st.tour == null || !document.body.classList.contains('touring')) { focusShown = null; return; }
+  const f = TOUR_FOCUS[st.tour], el = f && document.querySelector(f[0]);
+  if (!el) return;
+  el.classList.add('tour-focus');
+  const tag = document.createElement('div'); tag.className = 'tour-look'; tag.textContent = f[1];
+  el.parentNode.insertBefore(tag, el);
+  if (focusShown === st.tour) return;
+  focusShown = st.tour;
+  const anchor = f[2] && document.querySelector(f[2]);
+  if (anchor) { anchor.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  const r = tag.getBoundingClientRect(), e = el.getBoundingClientRect();
+  let clipped = false;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) { const pr = p.getBoundingClientRect(); if (e.bottom > pr.bottom || r.top < pr.top) clipped = true; }
+  }
+  if (clipped || r.top < 90 || r.top > innerHeight * 0.45) tag.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
 function tourApply(i) {
   const t = TOUR[i]; st.tour = i; st.view = t.v;
   if (t.s) st.step = t.s;
@@ -960,7 +993,8 @@ function viewAgency() {
   const gain = agencyGain(rows), pending = ok.filter(r => !st.approved[r.key]).length;
   const tabs = [['pool', '개설 판정', pending], ['map', '수요 지도'], ['supply', '평일 낮 공급 여력'], ['ops', '운영 입력 · 공동 답사'], ['dq', '데이터 품질', D.quality.length]];
   const T = {
-    pool: () => `<div data-shot="pool"><div class="row between"><p class="small muted" style="margin:0;flex:1;min-width:260px">개설 최소 인원은 10명(호주 Sporting Schools 기준), 회당 정원이 10명보다 작은 종목은 정원의 75%. 판정일은 체험일 30일 전(학운위 심의·계약 전). 같은 운영일에 신청한 학교끼리는 반을 섞지 않고 회차를 나눠 쓰며, 수요는 함께 셉니다. 미달이면 ① 같은 날 다른 종목 ② 다른 운영일 ③ 위약금 없는 취소를 안내합니다.</p>${fake('가상 학교 7곳 + 시연초')}</div>
+    pool: () => `<div data-shot="pool"><div class="minset"><label for="min-n"><b>개설 최소 인원</b></label><span class="mgrp"><span class="stepper"><button class="btn sm" data-act="min-n" data-d="-1" aria-label="최소 인원 줄이기">−</button><input id="min-n" type="number" min="2" max="40" data-bind="minN" data-num="1" value="${minN()}"><button class="btn sm" data-act="min-n" data-d="1" aria-label="최소 인원 늘리기">+</button></span><span class="small">명 이상이면 개설</span></span>${minN() !== MIN_DEFAULT ? `<button class="btn sm ghost" data-act="min-n" data-d="0">시연값 ${MIN_DEFAULT}명으로</button>` : ''}<span class="small muted">기관이 종목별로 정합니다. 시연에서는 전 종목에 같은 값을 넣어 바로 다시 판정해 볼 수 있어요.</span></div>
+    <div class="row between" style="margin-top:8px"><p class="small muted" style="margin:0;flex:1;min-width:260px">회당 정원이 최소 인원보다 작은 종목은 정원의 75%. 판정일은 체험일 30일 전(학운위 심의·계약 전). 같은 운영일에 신청한 학교끼리는 반을 섞지 않고 회차를 나눠 쓰며, 수요는 함께 셉니다. 미달이면 ① 같은 날 다른 종목 ② 다른 운영일 ③ 위약금 없는 취소를 안내합니다. 참고: 호주 Sporting Schools는 지원 회기당 최소 10명.</p>${fake('가상 학교 7곳 + 시연초')}</div>
     <div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>체험일</th><th>종목</th><th>참여 학교</th><th class="r">인원 / 하루 정원</th><th>판정일</th><th>상태</th><th>개설</th></tr></thead><tbody>
     ${rows.map(r => `<tr><td class="num">${korDate(r.date)}</td><td>${S(r.sid).icon} ${esc(S(r.sid).name)}<div class="tiny muted">${esc(S(r.sid).region)}</div></td><td class="small">${r.schools.map(x => `${esc(x.name)} ${x.n}${x.n < r.min && r.status !== 'short' ? '<span class="badge b-amber" style="margin-left:3px">함께 열기</span>' : ''}`).join('<br>')}</td><td class="r num"><b>${r.total}</b> / ${r.dayCap}<div class="tiny muted">최소 ${r.min} · ${r.sessions}회차${r.status !== 'short' && unitPrice(r.sid) ? ` · 회당 약 ${man(Math.min(r.total, r.dayCap) * unitPrice(r.sid) / r.sessions)}만 원` : ''}</div>${r.status === 'over' ? `<div class="tiny" style="color:var(--amber)">${r.total - r.dayCap}명 초과 → 회차 추가 협의 또는 다른 운영일 안내</div>` : ''}${r.status !== 'short' && gain.sessions && unitPrice(r.sid) && Math.min(r.total, r.dayCap) * unitPrice(r.sid) / r.sessions < gain.revenue / gain.sessions / 2 ? '<div class="tiny" style="color:var(--amber)">회당 수입이 시즌 평균의 절반 미만 → 회차 합치기·학교 단체 단가 검토</div>' : ''}</td><td class="num small">${korDate(r.judge)}</td>
       <td>${r.status === 'ok' ? '<span class="badge b-green">성립</span>' : r.status === 'over' ? '<span class="badge b-amber">정원 초과</span>' : '<span class="badge b-red">미달</span>'}</td>
@@ -981,7 +1015,7 @@ function viewAgency() {
     <div><h3>운영 입력</h3>
       <div class="field"><label>비 올 때 점심 공간(송파)</label><select data-bind="rainAlt"><option value="">미배정</option>${['올림픽공원스포츠센터 다목적 공간 ◆ 예시', '올림픽수영장 1층 휴게 공간 ◆ 예시'].map(x => `<option ${st.rainAlt === x ? 'selected' : ''}>${x}</option>`).join('')}</select><span class="tiny muted">배정하면 교사 시간표·학부모 안내·당일 알림에 바로 반영돼요.</span></div>
       <div class="hr"></div><h3>교사 만족도</h3>${st.fb ? `<p class="small">준비 시간 ${esc(st.fb.prep)} · 재이용 의향 ${st.fb.again}/5 · 직접 쓴 서류 ${st.fb.docs}건</p>` : '<p class="small muted">아직 없음(체험 후 화면에서 전송)</p>'}</div></div>`,
-    dq: () => `<p class="small muted" style="margin-top:0">시제품을 만들며 실제로 찾은 문제입니다. 공모전의 두 번째 취지(공공데이터 품질 제고)에 대한 제안이기도 합니다.</p><div class="grid g2">${D.quality.map(q => `<div class="flag lv-warn"><span class="ico">!</span><div><b>${esc(q.title)}</b><div class="small">${esc(q.detail)}</div><div class="small" style="color:var(--green-d)">→ ${esc(q.ask)}</div></div></div>`).join('')}</div>`
+    dq: () => `<p class="small muted" style="margin-top:0">시제품을 만들며 실제로 찾은 문제입니다. 공공데이터 품질을 높이기 위한 제안입니다.</p><div class="grid g2">${D.quality.map(q => `<div class="flag lv-warn"><span class="ico">!</span><div><b>${esc(q.title)}</b><div class="small">${esc(q.detail)}</div><div class="small" style="color:var(--green-d)">→ ${esc(q.ask)}</div></div></div>`).join('')}</div>`
   };
   return `<h1>기관 대시보드</h1><p class="lead">KSPO&amp;CO 담당자와 교육지원청 전담인력이 함께 보는 화면(제안). 학생 수요를 먼저 모아 기준을 넘는 종목만 평일 낮 ‘1회 체험반’으로 열고, 체험 구간의 운영·안전관리를 맡습니다.</p>
   <div data-shot="agfig"><div class="card gain" data-shot="gain"><div class="row between"><h2 style="margin:0">이번 시즌 기관이 얻는 것</h2><span class="row" style="gap:6px">${fake('시연 수요 기준 추정')}<span class="small muted">체험반 운영일 ${OPDAYS.join('·')} 공개 기준</span></span></div>
@@ -1137,6 +1171,7 @@ function render() {
   const v = { home: viewHome, teacher: viewTeacher, student: viewStudent, parent: viewParent, today: viewToday, next: viewNext, agency: viewAgency, data: viewData }[st.view] || viewHome;
   app.innerHTML = v();
   renderTour();
+  tourFocus();
   save();
 }
 const NEEDS_DEMO = ['parent', 'today', 'next'];
@@ -1206,6 +1241,7 @@ const A = {
   'nx-reset': () => { st.nx = { sid: null, like: null }; },
   fb: () => { st.fb = { prep: document.getElementById('fb-prep').value, again: Number(document.getElementById('fb-again').value), docs: Number(document.getElementById('fb-docs').value) }; toast('기관 대시보드로 보냈어요(시연)'); },
   approve: el => { const k = el.dataset.k; st.approved[k] = !st.approved[k]; },
+  'min-n': el => { const d = Number(el.dataset.d); st.minN = d ? minN() + d : MIN_DEFAULT; st.minN = minN(); },
   reset: () => { if (!confirm('시연 데이터를 처음 상태로 돌릴까요?')) return 'norender'; st = fresh(); memo = { key: '', val: null }; }
 };
 document.addEventListener('click', e => {
@@ -1221,6 +1257,7 @@ document.addEventListener('change', e => {
   if (!el) return;
   setPath(el.dataset.bind, el.dataset.num ? Number(el.value) : el.value);
   if (el.dataset.bind === 'school.month') st.calMonth = el.value;
+  if (el.dataset.bind === 'minN') st.minN = minN();
   render();
 });
 document.addEventListener('input', e => {
