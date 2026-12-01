@@ -4,7 +4,8 @@
 const D = window.DATA, G = window.GEN;
 /* 공공 API 수집본(tools/fetch_api.py → data_api.js). 비어 있으면 ◆ 예시값으로 돌아간다 */
 const API = Object.assign({ fetchedAt: {}, counts: {}, src: {} }, window.API || {});
-const apiHas = k => Array.isArray(API[k]) ? API[k].length > 0 : !!(API[k] && Object.keys(API[k]).length);
+const apiHas = k => !!(API.counts && API.counts[k]);
+const apiFuture = ['perf', 'rental'].some(k => (API[k] || []).length > 0); // 앞으로의 공연·대관 일정(날짜 포함)을 받았는지
 const apiTo = k => (API[k] || []).reduce((m, e) => (e.d2 > m ? e.d2 : m), '');
 const apiSrc = k => `${API.src[k] || ''} · API 수집 ${API.fetchedAt[k] || ''}`;
 const apiOn = (k, ds) => (API[k] || []).filter(e => e.d1 <= ds && ds <= e.d2);
@@ -357,7 +358,7 @@ function dateCheck(ds) {
   const evKey = kind => kind === '공연' ? 'perf' : kind === '대관' ? 'rental' : '';
   D.demoEvents.filter(e => e.date === ds && !(evKey(e.kind) && apiHas(evKey(e.kind)) && ds <= apiTo(evKey(e.kind)))).forEach(e => {
     const hit = e.blocks && e.blocks.some(b => sl.includes(b)), k = evKey(e.kind);
-    f.push({ lv: hit ? 'block' : e.level, t: e.text, demo: true, short: e.kind, src: '◆ 시연용 예시 · 실서비스: ' + (e.kind === '학사' ? 'NEIS 학사일정' : e.kind === '대관' ? '올림픽공원 대관정보(15015212)' : '올림픽공원 공연정보(3037877)') + (k && apiHas(k) ? ` (API 수집분은 ${apiTo(k)}까지라 이 날짜는 아직 공개 전)` : '') });
+    f.push({ lv: hit ? 'block' : e.level, t: e.text, demo: true, short: e.kind, src: '◆ 시연용 예시 · 실서비스: ' + (e.kind === '학사' ? 'NEIS 학사일정' : e.kind === '대관' ? '올림픽공원 대관정보(15015212)' : '올림픽공원 공연정보(3037877)') + (k && apiHas(k) && !apiFuture ? ' (API 응답에 앞으로의 일정 날짜가 없어 예시로 둠 · 기관 화면 ‘데이터 품질’)' : '') });
   });
   ['perf', 'rental'].forEach(k => apiOn(k, ds).slice(0, 3).forEach(e => f.push({ lv: k === 'perf' ? 'warn' : 'info', short: e.kind,
     t: `${e.kind} ‘${e.title}’${e.place ? ` · ${e.place}` : ''} — ${k === 'perf' ? '공원 주변·주차장이 붐빌 수 있어 버스 승하차 위치·시각을 미리 정해요' : '행사장 주변 일부가 통제될 수 있어요'}`, src: apiSrc(k) })));
@@ -463,7 +464,7 @@ function viewHome() {
     ${role('agency', 0, '🏟️', '기관 담당자', '한 화면', '수요 확인 · 개설 확정 · 빈 시간대 채우기')}
     ${role('parent', 0, '👪', '학부모', '1페이지', '회원가입 없이 일정·준비물·지도자 확인')}
   </div>
-  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. ${apiNames().length ? `공공 API 연동: ${apiNames().join(' · ')}(수집 ${esc(Object.values(API.fetchedAt)[0])}). ${apiHas('perf') ? '' : '공연·대관·'}학사일정·날씨는 ◆ 예시값입니다.` : '공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.'}</p>`;
+  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. ${apiNames().length ? `공공 API 연동: ${apiNames().join(' · ')}(수집 ${esc(Object.values(API.fetchedAt)[0])}). ${apiFuture ? '학사일정·날씨는 ◆ 예시값입니다.' : '공연·대관 API에는 앞으로의 일정 날짜가 없어, 날짜 화면의 공연·대관·학사일정·날씨는 ◆ 예시값입니다.'}` : '공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.'}</p>`;
 }
 
 /* ───────────── 3분 시연 안내 ───────────── */
@@ -691,7 +692,7 @@ function datePanel(pick, pc) {
   const more = [...infos, ...books];
   return `<div class="card flat"><div class="row between"><h3 style="margin:0">${korFull(pick)}</h3>${badge}</div>
     <div style="margin-top:8px">${head}</div>${todo}
-    ${more.length ? `<details class="more"><summary>근거·참고 정보 ${more.length}건 보기</summary>${more.map(flagRow).join('')}<p class="tiny muted">${apiHas('perf') || apiHas('rental') ? `공연·대관·공지는 올림픽공원 공공 API로 받은 값입니다(수집 ${esc(API.fetchedAt.perf || API.fetchedAt.rental)}). 학사일정은 시연용 예시(◆)입니다.` : '공연·대관·학사일정은 시연용 예시(◆)입니다.'} 날씨·대기질은 체험 3일 전 기상청 예보·에어코리아로 다시 확인합니다.</p></details>` : ''}
+    ${more.length ? `<details class="more"><summary>근거·참고 정보 ${more.length}건 보기</summary>${more.map(flagRow).join('')}<p class="tiny muted">${apiFuture ? `공연·대관은 올림픽공원 공공 API로 받은 일정입니다(수집 ${esc(API.fetchedAt.perf || API.fetchedAt.rental)}). 학사일정은 시연용 예시(◆)입니다.` : apiHas('perf') ? '공연·대관·학사일정은 시연용 예시(◆)입니다. 공연·대관 API 응답에는 앞으로의 일정 날짜가 없어요(기관 화면 ‘데이터 품질’).' : '공연·대관·학사일정은 시연용 예시(◆)입니다.'} 날씨·대기질은 체험 3일 전 기상청 예보·에어코리아로 다시 확인합니다.</p></details>` : ''}
     ${pc.status !== 'no' ? `<button class="btn pri" style="margin-top:12px" data-act="setdate" data-d="${pick}">${st.date === pick ? '✓ 이 날로 정했어요' : '이 날로 정하기'}</button>` : ''}</div>`;
 }
 function fitStat(P) {
@@ -1014,7 +1015,7 @@ function viewAgency() {
   const maxT = Math.max(1, ...rows.map(r => r.total));
   const cell = (d, sid) => { const r = rows.find(x => x.date === d && x.sid === sid); if (!r) return '<td></td>'; const a = 0.12 + 0.75 * r.total / maxT; return `<td style="background:rgba(29,107,87,${a.toFixed(2)});color:${a > .5 ? '#fff' : 'inherit'}">${r.total}</td>`; };
   const gain = agencyGain(rows), pending = ok.filter(r => !st.approved[r.key]).length;
-  const tabs = [['pool', '개설 판정', pending], ['map', '수요 지도'], ['supply', '평일 낮 공급 여력'], ['ops', '운영 입력 · 공동 답사'], ['dq', '데이터 품질', D.quality.length]];
+  const tabs = [['pool', '개설 판정', pending], ['map', '수요 지도'], ['supply', '평일 낮 공급 여력'], ['ops', '운영 입력 · 공동 답사'], ['dq', '데이터 품질', quality().length]];
   const T = {
     pool: () => `<div data-shot="pool"><div class="minset"><label for="min-n"><b>개설 최소 인원</b></label><span class="mgrp"><span class="stepper"><button class="btn sm" data-act="min-n" data-d="-1" aria-label="최소 인원 줄이기">−</button><input id="min-n" type="number" min="2" max="40" data-bind="minN" data-num="1" value="${minN()}"><button class="btn sm" data-act="min-n" data-d="1" aria-label="최소 인원 늘리기">+</button></span><span class="small">명 이상이면 개설</span></span>${minN() !== MIN_DEFAULT ? `<button class="btn sm ghost" data-act="min-n" data-d="0">시연값 ${MIN_DEFAULT}명으로</button>` : ''}<span class="small muted">기관이 종목별로 정합니다. 시연에서는 전 종목에 같은 값을 넣어 바로 다시 판정해 볼 수 있어요.</span></div>
     <div class="row between" style="margin-top:8px"><p class="small muted" style="margin:0;flex:1;min-width:260px">회당 정원이 최소 인원보다 작은 종목은 정원의 75%. 판정일은 체험일 30일 전(학운위 심의·계약 전). 같은 운영일에 신청한 학교끼리는 반을 섞지 않고 회차를 나눠 쓰며, 수요는 함께 셉니다. 미달이면 ① 같은 날 다른 종목 ② 다른 운영일 ③ 위약금 없는 취소를 안내합니다. 참고: 호주 Sporting Schools는 지원 회기당 최소 10명.</p>${fake('가상 학교 7곳 + 시연초')}</div>
@@ -1038,7 +1039,7 @@ function viewAgency() {
     <div><h3>운영 입력</h3>
       <div class="field"><label>비 올 때 점심 공간(송파)</label><select data-bind="rainAlt"><option value="">미배정</option>${['올림픽공원스포츠센터 다목적 공간 ◆ 예시', '올림픽수영장 1층 휴게 공간 ◆ 예시'].map(x => `<option ${st.rainAlt === x ? 'selected' : ''}>${x}</option>`).join('')}</select><span class="tiny muted">배정하면 교사 시간표·학부모 안내·당일 알림에 바로 반영돼요.</span></div>
       <div class="hr"></div><h3>교사 만족도</h3>${st.fb ? `<p class="small">준비 시간 ${esc(st.fb.prep)} · 재이용 의향 ${st.fb.again}/5 · 직접 쓴 서류 ${st.fb.docs}건</p>` : '<p class="small muted">아직 없음(체험 후 화면에서 전송)</p>'}</div></div>`,
-    dq: () => `<p class="small muted" style="margin-top:0">시제품을 만들며 실제로 찾은 문제입니다. 공공데이터 품질을 높이기 위한 제안입니다.</p><div class="grid g2">${D.quality.map(q => `<div class="flag lv-warn"><span class="ico">!</span><div><b>${esc(q.title)}</b><div class="small">${esc(q.detail)}</div><div class="small" style="color:var(--green-d)">→ ${esc(q.ask)}</div></div></div>`).join('')}</div>`
+    dq: () => `<p class="small muted" style="margin-top:0">시제품을 만들며 실제로 찾은 문제입니다. 공공데이터 품질을 높이기 위한 제안입니다.</p><div class="grid g2">${quality().map(q => `<div class="flag lv-warn"><span class="ico">!</span><div><b>${esc(q.title)}</b><div class="small">${esc(q.detail)}</div><div class="small" style="color:var(--green-d)">→ ${esc(q.ask)}</div></div></div>`).join('')}</div>`
   };
   return `<h1>기관 대시보드</h1><p class="lead">KSPO&amp;CO 담당자와 교육지원청 전담인력이 함께 보는 화면(제안). 학생 수요를 먼저 모아 기준을 넘는 종목만 평일 낮 ‘1회 체험반’으로 열고, 체험 구간의 운영·안전관리를 맡습니다.</p>
   <div data-shot="agfig"><div class="card gain" data-shot="gain"><div class="row between"><h2 style="margin:0">이번 시즌 기관이 얻는 것</h2><span class="row" style="gap:6px">${fake('시연 수요 기준 추정')}<span class="small muted">체험반 운영일 ${OPDAYS.join('·')} 공개 기준</span></span></div>
@@ -1065,17 +1066,29 @@ const apiNames = () => Object.keys(API_NAME).filter(apiHas).map(k => API_NAME[k]
 function apiCard() {
   if (!apiNames().length) return '';
   const up = [...(API.perf || []), ...(API.rental || [])].filter(e => e.d2 >= D.today).sort((a, b) => a.d1 < b.d1 ? -1 : 1).slice(0, 8);
-  const nt = (API.notice || []).slice(0, 5), T = API.traffic, mx = T && T.dow ? Math.max(...T.dow) : 1;
+  const T = API.traffic, mx = T && T.dow ? Math.max(...T.dow) : 1, P = API.perfSum, R = API.rentalSum, N = API.noticeSum;
   return `<div class="card" style="margin-top:14px"><h2>공공 API로 받은 정보</h2><p class="small muted">tools/fetch_api.py가 문화공공데이터광장·공공데이터포털 API를 불러 data_api.js로 저장합니다(수집 ${esc(Object.values(API.fetchedAt)[0] || '')}). 인증키는 저장소에 넣지 않습니다.</p>
     <div class="grid g2">${T && T.dow ? `<div><h3>${esc(T.from.slice(0, 4))}년 올림픽공원 공연이 열린 날 · 요일별</h3><div class="dowbars">${KDOW.split('').map((d, i) => `<div class="${i === 1 || i === 3 ? 'op' : ''}"><b>${T.dow[i]}</b><span class="bar" style="height:${Math.round(64 * T.dow[i] / mx) + 2}px"></span><span>${d}</span></div>`).join('')}</div>
       <p class="small">공연 ${T.perfDays}일 중 <b>화·목은 ${T.dow[1] + T.dow[3]}일</b>, 공연 시간의 ${T.after16}%가 16시 이후예요. 체험반 운영일을 화·목 낮으로 둔 근거입니다.</p><p class="src">${esc(apiSrc('traffic'))} · 시간대별 ${fmt(T.records)}건</p></div>` : ''}
     ${apiHas('holiday') ? `<div><h3>공휴일(특일정보)</h3><p class="small">${Object.entries(API.holiday).filter(([d]) => d >= D.today).slice(0, 8).map(([d, n]) => `${esc(d.slice(2).replace(/-/g, '.'))} ${esc(n)}`).join(' · ')} …</p><p class="src">${esc(apiSrc('holiday'))} · ${Object.keys(API.holiday).length}일</p></div>` : ''}
     ${up.length ? `<div><h3>다가오는 공원 일정</h3><ul class="small">${up.map(e => `<li>${esc(e.d1.slice(5).replace('-', '/'))}${e.d2 !== e.d1 ? '~' + esc(e.d2.slice(5).replace('-', '/')) : ''} · ${esc(e.kind)} · ${esc(e.title)}${e.place ? ` <span class="muted">(${esc(e.place)})</span>` : ''}</li>`).join('')}</ul></div>` : ''}
-    ${nt.length ? `<div><h3>최근 공지</h3><ul class="small">${nt.map(n => `<li>${esc(n.date)} · ${n.kind ? `<b>${esc(n.kind)}</b> · ` : ''}${esc(n.title)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
+    ${P || R || N ? `<div><h3>공연·대관·공지 API — 날짜 확인에 쓸 수 있나</h3><ul class="small">
+      ${P ? `<li><b>공연정보</b> ${fmt(P.n)}건 중 공연 날짜가 있는 건 ${fmt(P.dated)}건, 마지막 날짜 ${esc(P.to)} → 앞으로의 공연은 날짜로 판단할 수 없음</li>` : ''}
+      ${R ? `<li><b>대관정보</b> ${fmt(R.n)}건(${esc(R.reg[0] || '')} 갱신) · 기간 칸이 ${fmt(R.emptyPeriod)}건 모두 비어 있음 → 행사명·장소만</li>` : ''}
+      ${N ? `<li><b>공지사항</b> ${fmt(N.n)}건 · 통제·휴관·공사 ${fmt(N.ctl)}건 · 기간·장소 칸 비어 있음, 등록일이 ${fmt(N.regDays)}개 날짜에 몰림(일괄 적재)</li>` : ''}</ul>
+      <p class="small">그래서 날짜 화면의 공연·대관은 ◆ 예시값으로 두고, 실측 결과를 기관 화면 ‘데이터 품질’에 개방 제안으로 넣었어요.</p></div>` : ''}</div></div>`;
+}
+function quality() {
+  const P = API.perfSum, R = API.rentalSum, N = API.noticeSum, T = API.traffic, at = d => `API 실측 ${d || ''}`;
+  return [...D.quality,
+    ...(P ? [{ title: '공연정보 API(3037877): 공연 날짜 칸 없음', detail: `${fmt(P.n)}건 중 공연 날짜를 읽을 수 있는 건 ${fmt(P.dated)}건(기간 칸 ${fmt(P.tcDates)} · 본문 ${fmt(P.descDates)})이고 마지막이 ${P.to}. 기간 칸에는 대부분 ‘20:00’ 같은 시각만 있고, 본문 HTML의 이미지 파일명(업로드 시각)이 날짜처럼 보여 잘못 읽히기 쉬움. ${at(API.fetchedAt.perf)}`, ask: '공연 시작·종료일과 시작 시각을 별도 칸으로, 앞으로의 공연까지 갱신' }] : []),
+    ...(R ? [{ title: '대관정보 API(15015212): 기간 칸이 모두 비어 있음', detail: `${fmt(R.n)}건이 ${R.reg[0] || ''}에 갱신됐지만 기간·설명 칸이 비어 있어 행사명·장소만 알 수 있음. ${at(API.fetchedAt.rental)}`, ask: '대관 시작·종료일과 설치·철거일 칸 추가' }] : []),
+    ...(N ? [{ title: '공지사항 API(15100882): 게시일·적용 기간 없음', detail: `${fmt(N.n)}건의 등록일이 ${fmt(N.regDays)}개 날짜에 몰려 있어(일괄 적재일) 실제 게시일과 다르고, 기간·장소 칸이 모두 비어 있음. 통제·휴관·공사 공지 ${fmt(N.ctl)}건 중 날짜를 읽을 수 있는 건 ${fmt(N.ctlDated)}건. ${at(API.fetchedAt.notice)}`, ask: '게시일·적용 기간·시설·변경 유형 칸 정형화' }] : []),
+    ...(T ? [{ title: '입출차 연계 API(15164822): 차량·날씨 항목이 응답에 없음', detail: `소개에는 차량 입출차·기상 정보가 함께 있다고 되어 있으나 응답 ${fmt(T.records)}건에는 시간대별 공연명·관람객 수만 있음(공연 기록은 운영일 근거로 활용). ${at(API.fetchedAt.traffic)}`, ask: '시간대별 입차·출차 대수와 기상 항목 제공' }] : [])];
 }
 function viewData() {
   return `<h1>이 시제품이 쓰는 데이터</h1><p class="lead">공공데이터포털 파일데이터를 <code>tools/build_data.py</code>로 변환했어요(기준월 ${esc(G.month)}, 내려받은 날 ${esc(G.asof)}). 세 엔진(종목 카탈로그·날짜 확인·하루 코스)이 모두 기관 데이터로 돌아갑니다.</p>
-  <div class="tbl-wrap"><table><thead><tr><th>번호</th><th>데이터</th><th>시제품에서의 쓰임</th><th>상태</th></tr></thead><tbody>${D.datasets.map(d => `<tr><td class="num">${esc(d.no)}</td><td>${esc(d.name)}</td><td class="small">${esc(d.api && apiHas(d.api) ? d.useApi : d.use)}</td><td>${d.api && apiHas(d.api) ? `<span class="badge b-green">API 연동</span><div class="tiny muted">${fmt(API.counts[d.api] || 0)}건 · ${esc(API.fetchedAt[d.api])}</div>` : d.real ? '<span class="badge b-green">실데이터 반영</span>' : '<span class="badge b-amber">◆ 예시 · 실서비스 연동</span>'}</td></tr>`).join('')}</tbody></table></div>${apiCard()}
+  <div class="tbl-wrap"><table><thead><tr><th>번호</th><th>데이터</th><th>시제품에서의 쓰임</th><th>상태</th></tr></thead><tbody>${D.datasets.map(d => `<tr><td class="num">${esc(d.no)}</td><td>${esc(d.name)}</td><td class="small">${esc(d.api && apiHas(d.api) ? d.useApi : d.use)}</td><td>${d.api && apiHas(d.api) ? `<span class="badge ${d.apiDq ? 'b-amber' : 'b-green'}">${d.apiDq ? 'API 수집 · 품질 점검' : 'API 연동'}</span><div class="tiny muted">${fmt(API.counts[d.api] || 0)}건 · ${esc(API.fetchedAt[d.api])}</div>` : d.real ? '<span class="badge b-green">실데이터 반영</span>' : '<span class="badge b-amber">◆ 예시 · 실서비스 연동</span>'}</td></tr>`).join('')}</tbody></table></div>${apiCard()}
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>종목 카드 원자료</h2><div class="tbl-wrap"><table><thead><tr><th>센터 | 종목</th><th class="r">강좌</th><th class="r">평일 낮</th><th class="r">정원 중앙값</th><th class="r">1회 환산</th></tr></thead><tbody>${Object.entries(G.stats).filter(([, v]) => v.n).map(([k, v]) => `<tr><td class="small">${esc(k.replace('|', ' | '))}</td><td class="r num">${v.n}</td><td class="r num">${v.weekday_day}</td><td class="r num">${v.cap_median}</td><td class="r num">${v.school_group && v.cap_median <= 1 ? `<span class="tiny">학교 단위 계약<br>${fmt(v.fee_min / 10000)}만~${fmt(v.fee_max / 10000)}만 원</span>` : v.per_median ? fmt(v.per_median) : '—'}</td></tr>`).join('')}</tbody></table></div>
       <p class="tiny muted">1회 환산 = 월 수강료 ÷ (주당 횟수 × 4.3). 학교 단체 단가가 아니라 비교용 참고값이고, 회원 월 수강료를 1회로 나눈 값이라 1회 체험반 단가로는 낮게 잡힌 쪽입니다. 학교단체 생존수영은 학교마다 한 건으로 계약해 1인 1회로 나눌 수 없어 계약액 범위만 적었어요.</p></div>

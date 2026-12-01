@@ -3,7 +3,8 @@
 사용법 (prototype 폴더에서):
     python3 tools/fetch_api.py              # 키 파일: ../.api_keys (시제품 폴더 밖, 저장소·zip에 안 올라감)
     python3 tools/fetch_api.py --keys 경로    # 다른 키 파일
-    환경변수 CULTURE_KEY / DATA_GO_KEY 가 있으면 그 값을 먼저 씁니다.
+    키 이름: CULTURE_KEY_PER(공연)·_BOR(대관)·_CAR(입출차)·_NOT(공지) — 문화공공데이터광장은 API마다 키가 따로 나옴,
+             DATA_GO_KEY(공공데이터포털). 같은 이름의 환경변수가 있으면 그 값을 먼저 씁니다.
 
 수집 대상
   문화공공데이터광장(api.kcisa.kr) — 한국체육산업개발(주) 제공
@@ -27,6 +28,7 @@ ROOT = os.path.dirname(HERE)
 RAW = os.path.join(HERE, 'api_raw')
 OUT = os.path.join(ROOT, 'data_api.js')
 KST = dt.timezone(dt.timedelta(hours=9))
+TODAY = dt.datetime.now(KST).date().isoformat()
 
 CULTURE = {
     'perf':    ('https://api.kcisa.kr/openapi/service/rest/meta/KSCperf', '올림픽공원 공연정보(3037877)'),
@@ -34,6 +36,8 @@ CULTURE = {
     'traffic': ('https://api.kcisa.kr/openapi/API_CPM_009/request', '올림픽공원 차량입출차·공연·날씨 연계(15164822)'),
     'notice':  ('https://api.kcisa.kr/openapi/service/rest/meta/KSCnoti', '한국체육산업개발 공지사항(15100882)'),
 }
+# 문화공공데이터광장은 API마다 인증키가 따로 나온다(없으면 CULTURE_KEY 공용 키)
+CULTURE_KEYS = {'perf': 'CULTURE_KEY_PER', 'rental': 'CULTURE_KEY_BOR', 'traffic': 'CULTURE_KEY_CAR', 'notice': 'CULTURE_KEY_NOT'}
 HOLIDAY_URL = 'https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo'
 
 
@@ -46,7 +50,7 @@ def load_keys(path):
             if line and not line.startswith('#') and '=' in line:
                 k, v = line.split('=', 1)
                 keys[k.strip()] = v.strip().strip('"\'')
-    for k in ('CULTURE_KEY', 'DATA_GO_KEY'):
+    for k in ('CULTURE_KEY', 'DATA_GO_KEY', *CULTURE_KEYS.values()):
         if os.environ.get(k):
             keys[k] = os.environ[k].strip()
     # 공공데이터포털 Encoding 키(%2B 등)를 넣었어도 되도록 한 번 풀어 둔다
@@ -174,7 +178,8 @@ def pick(it, *names):
 
 
 def clean(s, n=120):
-    s = re.sub(r'<[^>]+>', ' ', s or '')
+    s = re.sub(r'<(style|script)[^>]*>.*?</\1>', ' ', s or '', flags=re.S | re.I)
+    s = re.sub(r'<[^>]+>', ' ', s)  # 태그 안 이미지 파일명(업로드 시각 20140724…)이 날짜로 잡히지 않게 먼저 걷어낸다
     s = re.sub(r'&nbsp;|&#160;', ' ', s)
     s = re.sub(r'\s+', ' ', s).strip()
     return s[:n]
@@ -185,7 +190,7 @@ def norm_events(items, kind):
     for it in items:
         title = clean(pick(it, 'title', 'alternativeTitle'), 80)
         period = ' '.join(pick(it, f) for f in ('temporalCoverage', 'temporal', 'period', 'eventPeriod'))
-        ds = dates_in(period) or dates_in(pick(it, 'description'))
+        ds = dates_in(period) or dates_in(clean(pick(it, 'description'), 5000))
         if not title or not ds:
             continue
         d1, d2 = min(ds), max(ds)
@@ -203,7 +208,7 @@ def norm_events(items, kind):
 
 
 NOTICE_KIND = [('휴관', r'휴관|휴장|운영\s*중단|운영\s*중지|임시\s*폐'), ('통제', r'통제|폐쇄|출입\s*제한|우회'),
-               ('공사', r'공사|보수|정비|점검'), ('변경', r'변경|조정|단축')]
+               ('공사', r'(?<!제)공사|보수|정비|점검'), ('변경', r'변경|조정|단축')]
 
 
 def norm_notices(items):
@@ -257,6 +262,45 @@ def norm_traffic(items):
     }
 
 
+def top(c, n=5):
+    return [[k, v] for k, v in collections.Counter(c).most_common(n) if k]
+
+
+def sum_events(items, ev):
+    """일정 API가 날짜 판단에 쓸 수 있는 형태인지 실측 요약."""
+    tc = sum(1 for it in items if dates_in(pick(it, 'temporalCoverage')))
+    desc = sum(1 for it in items if not dates_in(pick(it, 'temporalCoverage')) and dates_in(clean(pick(it, 'description'), 5000)))
+    return {'n': len(items), 'dated': len(ev), 'tcDates': tc, 'descDates': desc, 'noDate': len(items) - tc - desc,
+            'emptyPeriod': sum(1 for it in items if not pick(it, 'temporalCoverage', 'temporal')),
+            'from': min((e['d1'] for e in ev), default=''), 'to': max((e['d2'] for e in ev), default=''),
+            'reg': sorted({pick(it, 'regDate')[:10] for it in items})[-1:] ,
+            'venues': top(clean(pick(it, 'spatial', 'spatialCoverage'), 30) for it in items)}
+
+
+def sum_notices(items, nn):
+    regs = collections.Counter(n['date'][:4] for n in nn)
+    return {'n': len(items), 'kinds': top((n['kind'] for n in nn), 6), 'ctl': sum(1 for n in nn if n['kind'] in ('휴관', '통제', '공사')),
+            'ctlDated': sum(1 for n in nn if n['kind'] in ('휴관', '통제', '공사') and n['d1']),
+            'emptyPeriod': sum(1 for it in items if not pick(it, 'temporal', 'temporalCoverage')),
+            'emptyPlace': sum(1 for it in items if not pick(it, 'spatialCoverage', 'spatial')),
+            'regYears': sorted([k, v] for k, v in regs.items() if k), 'regDays': len({n['date'] for n in nn})}
+
+
+def trim_raw(items, n=1500):
+    """원자료 저장용: 빈 항목은 빼고, 본문은 HTML 태그를 걷어 앞 n자만(정리에 쓰는 범위와 같게)."""
+    out = []
+    for it in items:
+        o = {}
+        for k, v in it.items():
+            if v in (None, ''):
+                continue
+            if k.lower() == 'description' and isinstance(v, str):
+                v = clean(v, n)
+            o[k] = v
+        out.append(o)
+    return out
+
+
 def norm_holidays(items):
     out = {}
     for it in items:
@@ -298,21 +342,27 @@ def main():
             items, total = json.load(open(rawp, encoding='utf-8')), None
             print(f'- {label}: 원자료로 다시 정리')
         else:
-            if not keys.get('CULTURE_KEY'):
-                print(f'- {label}: CULTURE_KEY 없음 → 건너뜀'); continue
+            ckey = keys.get(CULTURE_KEYS[name]) or keys.get('CULTURE_KEY')
+            if not ckey:
+                print(f'- {label}: {CULTURE_KEYS[name]} 없음 → 건너뜀'); continue
             print(f'- {label} 받는 중…')
             try:
-                items, total = fetch_all(url, keys['CULTURE_KEY'])
+                items, total = fetch_all(url, ckey)
             except Exception as e:
                 print(f'    실패: {e}'); continue
-            json.dump(items, open(rawp, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+            json.dump(trim_raw(items, 400 if name == 'notice' else 1500), open(rawp, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
         print(f'    {len(items)}건 (totalCount {total}) · 첫 항목 필드: {sorted(items[0].keys()) if items else "-"}')
         if name in ('perf', 'rental'):
-            api[name] = norm_events(items, '공연' if name == 'perf' else '대관')
-            if api[name]:
-                print(f'    날짜 있는 행사 {len(api[name])}건 · {api[name][0]["d1"]} ~ {max(e["d2"] for e in api[name])}')
+            ev = norm_events(items, '공연' if name == 'perf' else '대관')
+            api[name + 'Sum'] = sum_events(items, ev)
+            api[name] = [e for e in ev if e['d2'] >= TODAY]  # 날짜 확인에는 앞으로의 일정만 쓴다
+            rng = f' · {ev[0]["d1"]} ~ {max(e["d2"] for e in ev)}' if ev else ''
+            print(f'    날짜를 읽은 행사 {len(ev)}건{rng} · 앞으로의 일정 {len(api[name])}건')
         elif name == 'notice':
-            api[name] = norm_notices(items)[:300]
+            nn = norm_notices(items)
+            api['noticeSum'] = sum_notices(items, nn)
+            api[name] = ([n for n in nn if n['kind'] in ('휴관', '통제', '공사')][:30] + [n for n in nn if not n['kind']][:5])
+            print(f"    통제·휴관·공사 공지 {api['noticeSum']['ctl']}건(날짜 읽힘 {api['noticeSum']['ctlDated']}건)")
         else:
             api[name] = norm_traffic(items)
             print('    시간대 정리:', 'OK' if api[name] else '필드를 찾지 못함 — tools/api_raw/traffic.json 확인 필요')
