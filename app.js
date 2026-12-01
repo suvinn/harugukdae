@@ -2,6 +2,13 @@
 'use strict';
 (() => {
 const D = window.DATA, G = window.GEN;
+/* 공공 API 수집본(tools/fetch_api.py → data_api.js). 비어 있으면 ◆ 예시값으로 돌아간다 */
+const API = Object.assign({ fetchedAt: {}, counts: {}, src: {} }, window.API || {});
+const apiHas = k => Array.isArray(API[k]) ? API[k].length > 0 : !!(API[k] && Object.keys(API[k]).length);
+const apiTo = k => (API[k] || []).reduce((m, e) => (e.d2 > m ? e.d2 : m), '');
+const apiSrc = k => `${API.src[k] || ''} · API 수집 ${API.fetchedAt[k] || ''}`;
+const apiOn = (k, ds) => (API[k] || []).filter(e => e.d1 <= ds && ds <= e.d2);
+const HOL = Object.assign({}, D.holidays, API.holiday || {});
 const app = document.getElementById('app');
 
 /* ───────────── 유틸 ───────────── */
@@ -331,16 +338,32 @@ function warnings(P) {
 }
 
 /* ───────────── 엔진 ⑤: 날짜 확인 ───────────── */
+// 입출차·공연 연계 API(2025년 시간대별 공연 기록): 요일별 공연일 → 운영일·귀교 시각 근거
+const KDOW = '월화수목금토일';
+function trafficFlag(dow) {
+  const T = API.traffic, i = KDOW.indexOf(dow); if (!T || !T.dow || i < 0 || i > 4) return null;
+  const n = T.dow[i], yr = T.from.slice(0, 4);
+  const t = n <= 3
+    ? `${yr}년 올림픽공원 공연 ${T.perfDays}일 중 ${dow}요일은 ${n}일 · 공연 시간의 ${T.after16}%가 16시 이후 → 평일 낮 체험(09:30~15:05)과 거의 겹치지 않아요`
+    : `${dow}요일은 ${yr}년 공원 공연이 ${n}일(전체 ${T.perfDays}일) — 공연은 주로 16시 이후라 귀교 버스는 15시대에 출발해요`;
+  return { lv: 'info', t, src: apiSrc('traffic') };
+}
 const OPDAYS = ['화', '목']; // 기관이 학기 전에 공개하는 1회 체험반 운영일(제안)
 function dateCheck(ds) {
   const d = parseD(ds), dow = DOW[d.getDay()], f = [], sl = stations();
   if (dow === '토' || dow === '일') return { status: 'no', dow, short: '주말', flags: [{ lv: 'block', t: '주말 — 1일형은 평일 기준으로 봐요', src: '' }] };
-  if (D.holidays[ds]) f.push({ lv: 'block', t: `공휴일 · ${D.holidays[ds]}`, src: '특일정보(공휴일)', short: '공휴일' });
+  if (HOL[ds]) f.push({ lv: 'block', t: `공휴일 · ${HOL[ds]}`, src: API.holiday && API.holiday[ds] ? apiSrc('holiday') : '특일정보(공휴일)', short: '공휴일' });
   sl.forEach(sid => { if (sid === 'choice') return; const s = S(sid); if (s.closed && s.closed.includes(dow)) f.push({ lv: 'block', t: `${s.name} 휴관(${dow}요일)`, src: s.src, short: '휴관' }); });
-  D.demoEvents.filter(e => e.date === ds).forEach(e => {
-    const hit = e.blocks && e.blocks.some(b => sl.includes(b));
-    f.push({ lv: hit ? 'block' : e.level, t: e.text, demo: true, short: e.kind, src: '◆ 시연용 예시 · 실서비스: ' + (e.kind === '학사' ? 'NEIS 학사일정' : e.kind === '대관' ? '올림픽공원 대관정보(15015212)' : '올림픽공원 공연정보(3037877)') });
+  const evKey = kind => kind === '공연' ? 'perf' : kind === '대관' ? 'rental' : '';
+  D.demoEvents.filter(e => e.date === ds && !(evKey(e.kind) && apiHas(evKey(e.kind)) && ds <= apiTo(evKey(e.kind)))).forEach(e => {
+    const hit = e.blocks && e.blocks.some(b => sl.includes(b)), k = evKey(e.kind);
+    f.push({ lv: hit ? 'block' : e.level, t: e.text, demo: true, short: e.kind, src: '◆ 시연용 예시 · 실서비스: ' + (e.kind === '학사' ? 'NEIS 학사일정' : e.kind === '대관' ? '올림픽공원 대관정보(15015212)' : '올림픽공원 공연정보(3037877)') + (k && apiHas(k) ? ` (API 수집분은 ${apiTo(k)}까지라 이 날짜는 아직 공개 전)` : '') });
   });
+  ['perf', 'rental'].forEach(k => apiOn(k, ds).slice(0, 3).forEach(e => f.push({ lv: k === 'perf' ? 'warn' : 'info', short: e.kind,
+    t: `${e.kind} ‘${e.title}’${e.place ? ` · ${e.place}` : ''} — ${k === 'perf' ? '공원 주변·주차장이 붐빌 수 있어 버스 승하차 위치·시각을 미리 정해요' : '행사장 주변 일부가 통제될 수 있어요'}`, src: apiSrc(k) })));
+  (API.notice || []).filter(n => n.d1 && ['휴관', '통제', '공사'].includes(n.kind) && n.d1 <= ds && ds <= (n.d2 || n.d1)).slice(0, 3)
+    .forEach(n => f.push({ lv: 'warn', short: n.kind, t: `공지 · ${n.title}`, src: apiSrc('notice') }));
+  const tf = trafficFlag(dow); if (tf) f.push(tf);
   const stage2 = offered().some(id => S(id).stage === 2) && sl.includes('choice');
   if (stage2 && !OPDAYS.includes(dow) && !f.some(x => x.lv === 'block')) f.push({ lv: 'warn', t: `기관 1회 체험반 운영일(${OPDAYS.join('·')})이 아니에요 — 체험반은 기관과 따로 협의해야 해요. 박물관·체력 측정·공원은 그대로 갈 수 있어요.`, src: '운영 규칙(기관이 학기 전에 운영일 공개 · 서울 학급소풍DAY 방식)', short: '운영일 외' });
   if (st.school.region === '송파') {
@@ -440,7 +463,7 @@ function viewHome() {
     ${role('agency', 0, '🏟️', '기관 담당자', '한 화면', '수요 확인 · 개설 확정 · 빈 시간대 채우기')}
     ${role('parent', 0, '👪', '학부모', '1페이지', '회원가입 없이 일정·준비물·지도자 확인')}
   </div>
-  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. 공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.</p>`;
+  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. ${apiNames().length ? `공공 API 연동: ${apiNames().join(' · ')}(수집 ${esc(Object.values(API.fetchedAt)[0])}). 학사일정·날씨는 ◆ 예시값입니다.` : '공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.'}</p>`;
 }
 
 /* ───────────── 3분 시연 안내 ───────────── */
@@ -668,7 +691,7 @@ function datePanel(pick, pc) {
   const more = [...infos, ...books];
   return `<div class="card flat"><div class="row between"><h3 style="margin:0">${korFull(pick)}</h3>${badge}</div>
     <div style="margin-top:8px">${head}</div>${todo}
-    ${more.length ? `<details class="more"><summary>근거·참고 정보 ${more.length}건 보기</summary>${more.map(flagRow).join('')}<p class="tiny muted">공연·대관·학사일정은 시연용 예시(◆)입니다. 날씨·대기질은 체험 3일 전 기상청 예보·에어코리아로 다시 확인합니다.</p></details>` : ''}
+    ${more.length ? `<details class="more"><summary>근거·참고 정보 ${more.length}건 보기</summary>${more.map(flagRow).join('')}<p class="tiny muted">${apiHas('perf') || apiHas('rental') ? `공연·대관·공지는 올림픽공원 공공 API로 받은 값입니다(수집 ${esc(API.fetchedAt.perf || API.fetchedAt.rental)}). 학사일정은 시연용 예시(◆)입니다.` : '공연·대관·학사일정은 시연용 예시(◆)입니다.'} 날씨·대기질은 체험 3일 전 기상청 예보·에어코리아로 다시 확인합니다.</p></details>` : ''}
     ${pc.status !== 'no' ? `<button class="btn pri" style="margin-top:12px" data-act="setdate" data-d="${pick}">${st.date === pick ? '✓ 이 날로 정했어요' : '이 날로 정하기'}</button>` : ''}</div>`;
 }
 function fitStat(P) {
@@ -1037,9 +1060,22 @@ function agencyGain(rows) {
 }
 
 /* ───────────── 데이터 ───────────── */
+const API_NAME = { perf: '올림픽공원 공연정보', rental: '대관정보', notice: '공지사항', traffic: '입출차·공연 연계', holiday: '특일정보' };
+const apiNames = () => Object.keys(API_NAME).filter(apiHas).map(k => API_NAME[k]);
+function apiCard() {
+  if (!apiNames().length) return '';
+  const up = [...(API.perf || []), ...(API.rental || [])].filter(e => e.d2 >= D.today).sort((a, b) => a.d1 < b.d1 ? -1 : 1).slice(0, 8);
+  const nt = (API.notice || []).slice(0, 5), T = API.traffic, mx = T && T.dow ? Math.max(...T.dow) : 1;
+  return `<div class="card" style="margin-top:14px"><h2>공공 API로 받은 정보</h2><p class="small muted">tools/fetch_api.py가 문화공공데이터광장·공공데이터포털 API를 불러 data_api.js로 저장합니다(수집 ${esc(Object.values(API.fetchedAt)[0] || '')}). 인증키는 저장소에 넣지 않습니다.</p>
+    <div class="grid g2">${T && T.dow ? `<div><h3>${esc(T.from.slice(0, 4))}년 올림픽공원 공연이 열린 날 · 요일별</h3><div class="dowbars">${KDOW.split('').map((d, i) => `<div class="${i === 1 || i === 3 ? 'op' : ''}"><b>${T.dow[i]}</b><span class="bar" style="height:${Math.round(64 * T.dow[i] / mx) + 2}px"></span><span>${d}</span></div>`).join('')}</div>
+      <p class="small">공연 ${T.perfDays}일 중 <b>화·목은 ${T.dow[1] + T.dow[3]}일</b>, 공연 시간의 ${T.after16}%가 16시 이후예요. 체험반 운영일을 화·목 낮으로 둔 근거입니다.</p><p class="src">${esc(apiSrc('traffic'))} · 시간대별 ${fmt(T.records)}건</p></div>` : ''}
+    ${apiHas('holiday') ? `<div><h3>공휴일(특일정보)</h3><p class="small">${Object.entries(API.holiday).filter(([d]) => d >= D.today).slice(0, 8).map(([d, n]) => `${esc(d.slice(2).replace(/-/g, '.'))} ${esc(n)}`).join(' · ')} …</p><p class="src">${esc(apiSrc('holiday'))} · ${Object.keys(API.holiday).length}일</p></div>` : ''}
+    ${up.length ? `<div><h3>다가오는 공원 일정</h3><ul class="small">${up.map(e => `<li>${esc(e.d1.slice(5).replace('-', '/'))}${e.d2 !== e.d1 ? '~' + esc(e.d2.slice(5).replace('-', '/')) : ''} · ${esc(e.kind)} · ${esc(e.title)}${e.place ? ` <span class="muted">(${esc(e.place)})</span>` : ''}</li>`).join('')}</ul></div>` : ''}
+    ${nt.length ? `<div><h3>최근 공지</h3><ul class="small">${nt.map(n => `<li>${esc(n.date)} · ${n.kind ? `<b>${esc(n.kind)}</b> · ` : ''}${esc(n.title)}</li>`).join('')}</ul></div>` : ''}</div></div>`;
+}
 function viewData() {
   return `<h1>이 시제품이 쓰는 데이터</h1><p class="lead">공공데이터포털 파일데이터를 <code>tools/build_data.py</code>로 변환했어요(기준월 ${esc(G.month)}, 내려받은 날 ${esc(G.asof)}). 세 엔진(종목 카탈로그·날짜 확인·하루 코스)이 모두 기관 데이터로 돌아갑니다.</p>
-  <div class="tbl-wrap"><table><thead><tr><th>번호</th><th>데이터</th><th>시제품에서의 쓰임</th><th>상태</th></tr></thead><tbody>${D.datasets.map(d => `<tr><td class="num">${esc(d.no)}</td><td>${esc(d.name)}</td><td class="small">${esc(d.use)}</td><td>${d.real ? '<span class="badge b-green">실데이터 반영</span>' : '<span class="badge b-amber">◆ 예시 · 실서비스 연동</span>'}</td></tr>`).join('')}</tbody></table></div>
+  <div class="tbl-wrap"><table><thead><tr><th>번호</th><th>데이터</th><th>시제품에서의 쓰임</th><th>상태</th></tr></thead><tbody>${D.datasets.map(d => `<tr><td class="num">${esc(d.no)}</td><td>${esc(d.name)}</td><td class="small">${esc(d.api && apiHas(d.api) ? d.useApi : d.use)}</td><td>${d.api && apiHas(d.api) ? `<span class="badge b-green">API 연동</span><div class="tiny muted">${fmt(API.counts[d.api] || 0)}건 · ${esc(API.fetchedAt[d.api])}</div>` : d.real ? '<span class="badge b-green">실데이터 반영</span>' : '<span class="badge b-amber">◆ 예시 · 실서비스 연동</span>'}</td></tr>`).join('')}</tbody></table></div>${apiCard()}
   <div class="grid g2" style="margin-top:14px">
     <div class="card"><h2>종목 카드 원자료</h2><div class="tbl-wrap"><table><thead><tr><th>센터 | 종목</th><th class="r">강좌</th><th class="r">평일 낮</th><th class="r">정원 중앙값</th><th class="r">1회 환산</th></tr></thead><tbody>${Object.entries(G.stats).filter(([, v]) => v.n).map(([k, v]) => `<tr><td class="small">${esc(k.replace('|', ' | '))}</td><td class="r num">${v.n}</td><td class="r num">${v.weekday_day}</td><td class="r num">${v.cap_median}</td><td class="r num">${v.school_group && v.cap_median <= 1 ? `<span class="tiny">학교 단위 계약<br>${fmt(v.fee_min / 10000)}만~${fmt(v.fee_max / 10000)}만 원</span>` : v.per_median ? fmt(v.per_median) : '—'}</td></tr>`).join('')}</tbody></table></div>
       <p class="tiny muted">1회 환산 = 월 수강료 ÷ (주당 횟수 × 4.3). 학교 단체 단가가 아니라 비교용 참고값이고, 회원 월 수강료를 1회로 나눈 값이라 1회 체험반 단가로는 낮게 잡힌 쪽입니다. 학교단체 생존수영은 학교마다 한 건으로 계약해 1인 1회로 나눌 수 없어 계약액 범위만 적었어요.</p></div>
