@@ -463,7 +463,7 @@ function viewHome() {
     ${role('agency', 0, '🏟️', '기관 담당자', '한 화면', '수요 확인 · 개설 확정 · 빈 시간대 채우기')}
     ${role('parent', 0, '👪', '학부모', '1페이지', '회원가입 없이 일정·준비물·지도자 확인')}
   </div>
-  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. ${apiNames().length ? `공공 API 연동: ${apiNames().join(' · ')}(수집 ${esc(Object.values(API.fetchedAt)[0])}). 학사일정·날씨는 ◆ 예시값입니다.` : '공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.'}</p>`;
+  <p class="tiny muted" style="margin-top:14px">실데이터로 작동: 강좌정보 4종 · 스포츠센터 강좌 설명 · 온라인 강습 동영상 · 잔디시설정보 · 자주 묻는 질문(KSPO&amp;CO 8종) + 특일정보 · 2022 개정 교육과정 성취기준. ${apiNames().length ? `공공 API 연동: ${apiNames().join(' · ')}(수집 ${esc(Object.values(API.fetchedAt)[0])}). ${apiHas('perf') ? '' : '공연·대관·'}학사일정·날씨는 ◆ 예시값입니다.` : '공연·대관·학사일정·날씨는 ◆ 예시값이며 실서비스에서 API로 연동합니다.'}</p>`;
 }
 
 /* ───────────── 3분 시연 안내 ───────────── */
